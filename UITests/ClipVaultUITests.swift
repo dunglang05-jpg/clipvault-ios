@@ -22,7 +22,8 @@ final class ClipVaultUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let alert = springboard.alerts.firstMatch
         if alert.waitForExistence(timeout: timeout) {
-            let allow = alert.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Allow' OR label CONTAINS[c] 'Cho phép'")).firstMatch
+            let allow = alert.buttons.matching(NSPredicate(format: "label ==[c] 'Allow Paste' OR label BEGINSWITH[c] 'Allow' OR label BEGINSWITH[c] 'Cho phép'")).firstMatch
+            diag("paste alert buttons: " + alert.buttons.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
             if allow.exists {
                 allow.tap()
             } else {
