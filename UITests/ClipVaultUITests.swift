@@ -29,7 +29,19 @@ final class ClipVaultUITests: XCTestCase {
                 // Unknown wording: the allow button is the first one.
                 alert.buttons.element(boundBy: 0).tap()
             }
+        } else {
+            diag("no SpringBoard alert. springboard tree:\n" + springboard.debugDescription)
         }
+    }
+
+    private func diag(_ text: String) {
+        for line in text.split(separator: "\n") { print("DIAG \(line)") }
+    }
+
+    private func dumpAppDiag() {
+        let d = app.staticTexts["diag"]
+        diag("app diag: " + (d.exists ? d.label : "<missing>"))
+        diag("runner pasteboard: hasStrings=\(UIPasteboard.general.hasStrings) cc=\(UIPasteboard.general.changeCount)")
     }
 
     private func cell(_ text: String) -> XCUIElement {
@@ -45,9 +57,12 @@ final class ClipVaultUITests: XCTestCase {
     func testCopiedTextIsSavedAutomaticallyWhenAppOpens() {
         let token = "UITest copy \(Int.random(in: 1000...9999))"
         UIPasteboard.general.string = token
+        diag("runner wrote token, cc=\(UIPasteboard.general.changeCount)")
         launch(skipCapture: false)
         allowPasteIfAsked()
-        XCTAssertTrue(cell(token).waitForExistence(timeout: 8), "copied text should appear in history")
+        let ok = cell(token).waitForExistence(timeout: 8)
+        if !ok { dumpAppDiag(); diag("app tree:\n" + app.debugDescription) }
+        XCTAssertTrue(ok, "copied text should appear in history")
 
         // Copy something new while the app is in background, then come back.
         let token2 = "Lần thứ hai \(Int.random(in: 1000...9999))"

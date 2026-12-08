@@ -55,6 +55,12 @@ struct ContentView: View {
                             .accessibilityIdentifier("toast")
                     }
                 }
+                .overlay(alignment: .bottomLeading) {
+                    if model.isUITesting {
+                        Text(model.diag).font(.system(size: 2)).opacity(0.02)
+                            .accessibilityIdentifier("diag")
+                    }
+                }
                 .sheet(isPresented: $showSettings) {
                     SettingsView(store: store)
                 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct ClipVaultApp: App {
@@ -25,6 +26,7 @@ final class AppModel: ObservableObject {
     let isUITesting: Bool
 
     @Published var toast: String?
+    @Published var diag: String = ""
     private var toastWork: DispatchWorkItem?
     private var timer: Timer?
 
@@ -60,7 +62,12 @@ final class AppModel: ObservableObject {
 
     func becameActive() {
         store.reload()
-        capture.captureIfChanged(source: .app)
+        let pb = UIPasteboard.general
+        let before = capture.lastSeenChangeCount
+        let item = capture.captureIfChanged(source: .app)
+        if isUITesting {
+            diag = "cc=\(pb.changeCount) seen=\(before) hasStrings=\(pb.hasStrings) types=\(pb.types) saved=\(item?.text ?? "nil") count=\(store.items.count)"
+        }
         timer?.invalidate()
         // In UI tests the simulator may sync the Mac's clipboard at random times; only poll when asked.
         if isUITesting && !ProcessInfo.processInfo.arguments.contains("-liveCapture") { return }
