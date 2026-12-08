@@ -50,17 +50,23 @@ final class ClipStore: ObservableObject {
         return imagesDirectory.appendingPathComponent(f)
     }
 
-    /// Case- and accent-insensitive search ("chao" finds "Xin chào").
+    /// Case- and accent-insensitive search ("chao" finds "Xin chào", "dia chi" finds "Địa chỉ").
     func search(_ query: String) -> [ClipItem] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = Self.fold(query).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return items }
         let words = q.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         return items.filter { item in
-            let haystack = item.kind == .image ? "ảnh anh image" : (item.text ?? "")
-            return words.allSatisfy { w in
-                haystack.range(of: w, options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "vi_VN")) != nil
-            }
+            let haystack = item.kind == .image ? "anh image" : Self.fold(item.text ?? "")
+            return words.allSatisfy { haystack.contains($0) }
         }
+    }
+
+    /// Lowercases and removes Vietnamese accents. "Đ/đ" is a separate letter in Unicode
+    /// (not a letter + accent), so it is mapped to "d" by hand.
+    static func fold(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "đ", with: "d")
+            .replacingOccurrences(of: "Đ", with: "d")
     }
 
     // MARK: - Writing

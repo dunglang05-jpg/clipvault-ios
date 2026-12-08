@@ -48,7 +48,7 @@ final class DemoTests: XCTestCase {
     }
 
     func testDemo() {
-        app.launchArguments = ["-uiTesting", "-reset", "-skipCapture"]
+        app.launchArguments = ["-uiTesting", "-reset", "-skipCapture", "-liveCapture"]
         app.launchEnvironment["UITEST_SEED"] = seed.joined(separator: "|")
         app.launch()
         XCTAssertTrue(app.staticTexts[seed.last!].waitForExistence(timeout: 8))
@@ -92,6 +92,7 @@ final class DemoTests: XCTestCase {
         let search = app.searchFields.firstMatch
         search.tap()
         search.typeText("dia chi")
+        XCTAssertTrue(app.staticTexts["Địa chỉ giao hàng: 25 Nguyễn Huệ, Quận 1, TP.HCM"].waitForExistence(timeout: 3))
         sleep(1)
         shot("08-tim-khong-dau")
         if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }

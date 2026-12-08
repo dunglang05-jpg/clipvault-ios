@@ -115,6 +115,9 @@ final class ClipStoreTests: XCTestCase {
         XCTAssertEqual(s.search("chao").map(\.text), ["Xin chào Việt Nam"])
         XCTAssertEqual(s.search("VIET nam").map(\.text), ["Xin chào Việt Nam"])
         XCTAssertEqual(s.search("le loi").map(\.text), ["Địa chỉ nhà: 12 Lê Lợi"])
+        XCTAssertEqual(s.search("dia chi").map(\.text), ["Địa chỉ nhà: 12 Lê Lợi"])
+        XCTAssertEqual(s.search("ĐỊA").map(\.text), ["Địa chỉ nhà: 12 Lê Lợi"])
+        XCTAssertEqual(s.search("so dien thoai").count, 0)
         XCTAssertEqual(s.search("").count, 3)
         XCTAssertTrue(s.search("không có").isEmpty)
     }

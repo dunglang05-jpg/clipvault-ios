@@ -74,6 +74,12 @@ final class AppModel: ObservableObject {
         if isUITesting {
             diag = "cc=\(pb.changeCount) seen=\(before) hasStrings=\(pb.hasStrings) types=\(pb.types) saved=\(item?.text ?? "nil") count=\(store.items.count)"
         }
+        // The clipboard can change a moment after the app comes back; check again shortly.
+        for delay in [0.4, 1.2] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.capture.captureIfChanged(source: .app)
+            }
+        }
         timer?.invalidate()
         // In UI tests the simulator may sync the Mac's clipboard at random times; only poll when asked.
         if isUITesting && !ProcessInfo.processInfo.arguments.contains("-liveCapture") { return }

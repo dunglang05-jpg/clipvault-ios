@@ -75,7 +75,11 @@ struct ContentView: View {
         if store.items.isEmpty {
             EmptyStateView()
         } else if results.isEmpty {
-            ContentUnavailableView.search(text: query)
+            ContentUnavailableView {
+                Label("Không tìm thấy", systemImage: "magnifyingglass")
+            } description: {
+                Text("Không có mục nào chứa \u{201C}\(query)\u{201D}")
+            }
         } else {
             let pinned = results.filter(\.pinned)
             let recent = results.filter { !$0.pinned }

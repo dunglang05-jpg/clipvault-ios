@@ -110,7 +110,7 @@ final class ClipVaultUITests: XCTestCase {
     }
 
     func testSearchWithoutAccents() {
-        launch(seed: ["Xin chào Việt Nam", "Hello world", "Số điện thoại 0909"])
+        launch(seed: ["Xin chào Việt Nam", "Hello world", "Địa chỉ: 25 Nguyễn Huệ"])
         XCTAssertTrue(cell("Hello world").waitForExistence(timeout: 5))
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 3))
@@ -118,6 +118,9 @@ final class ClipVaultUITests: XCTestCase {
         search.typeText("viet nam")
         XCTAssertTrue(cell("Xin chào Việt Nam").waitForExistence(timeout: 3))
         XCTAssertTrue(waitForDisappear(cell("Hello world")))
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10))
+        search.typeText("dia chi nguyen hue")
+        XCTAssertTrue(cell("Địa chỉ: 25 Nguyễn Huệ").waitForExistence(timeout: 3), "Đ must match d")
     }
 
     func testPauseStopsSaving() {
