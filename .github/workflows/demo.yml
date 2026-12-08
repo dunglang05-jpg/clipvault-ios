@@ -1,0 +1,96 @@
+name: Demo screenshots
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: demo
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Boot simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          best=None
+          for rt,devs in d.items():
+              if "iOS" not in rt: continue
+              ver=tuple(int(x) for x in rt.split("iOS-")[-1].split("-"))
+              for x in devs:
+                  if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"] and (best is None or ver>best[0]):
+                      best=(ver,x["udid"],x["name"])
+          print(best[1])')
+          echo "udid=$UDID" >> $GITHUB_OUTPUT
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing -project ClipVault.xcodeproj -scheme ClipVault \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd CODE_SIGN_IDENTITY=- -quiet
+
+      - name: Run demo and record video
+        run: |
+          mkdir -p shots
+          xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec=h264 --force demo.mov &
+          REC=$!
+          sleep 3
+          xcodebuild test-without-building -project ClipVault.xcodeproj -scheme ClipVault \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd \
+            -only-testing:ClipVaultUITests/DemoTests -resultBundlePath demo.xcresult \
+            TEST_RUNNER_DEMO=1 TEST_RUNNER_SHOT_DIR="$PWD/shots" 2>&1 | grep -E "error:|Test Case|TEST" || true
+          sleep 2
+          kill -INT $REC || true
+          wait $REC || true
+          ls -la shots demo.mov || true
+
+      - name: Export screenshots from result bundle
+        run: |
+          if [ -z "$(ls shots/*.png 2>/dev/null)" ]; then
+            xcrun xcresulttool export attachments --path demo.xcresult --output-path exported || true
+            python3 - <<'EOF'
+          import json, os, shutil
+          m = json.load(open("exported/manifest.json"))
+          for test in m:
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName") or a["exportedFileName"]
+                  base = name.split("_")[0]
+                  shutil.copy(os.path.join("exported", a["exportedFileName"]), os.path.join("shots", base + ".png"))
+          EOF
+          fi
+          ls -la shots
+
+      - name: Compress video
+        run: |
+          brew install ffmpeg >/dev/null 2>&1 || true
+          ffmpeg -y -i demo.mov -vf "scale=-2:1280,fps=24" -c:v libx264 -crf 28 -preset veryfast -an shots/demo.mp4 || cp demo.mov shots/demo.mov
+          ls -la shots
+
+      - name: Publish to demo-assets branch
+        run: |
+          cd shots
+          git init -q -b demo-assets
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Demo screenshots ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" demo-assets

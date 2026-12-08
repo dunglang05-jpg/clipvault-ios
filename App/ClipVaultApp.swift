@@ -8,8 +8,14 @@ struct ClipVaultApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(store: model.store)
-                .environmentObject(model)
+            Group {
+                if ProcessInfo.processInfo.arguments.contains("-demoKeyboard") {
+                    KeyboardPreviewView(store: model.store)
+                } else {
+                    ContentView(store: model.store)
+                }
+            }
+            .environmentObject(model)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

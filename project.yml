@@ -20,6 +20,7 @@ targets:
     sources:
       - App
       - Shared
+      - Keyboard/KeyboardViewController.swift
     info:
       path: App/Info.plist
       properties:
