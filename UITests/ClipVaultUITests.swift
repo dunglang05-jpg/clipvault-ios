@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class ClipVaultUITests: XCTestCase {
     var app: XCUIApplication!
@@ -27,7 +28,7 @@ final class ClipVaultUITests: XCTestCase {
                     if b.exists { b.tap(); return }
                 }
             }
-            if app.staticTexts.matching(identifier: "clipRow").count > 0 { return }
+            if app.cells.count > 0 { return }
             usleep(300_000)
         }
     }
@@ -109,7 +110,8 @@ final class ClipVaultUITests: XCTestCase {
         app.buttons["settingsButton"].tap()
         let toggle = app.switches["pauseToggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 3))
-        if let v = toggle.value as? String, v == "0" || v == "false" { toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap() }
+        let sw = toggle.switches.firstMatch.exists ? toggle.switches.firstMatch : toggle
+        sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         app.buttons["Xong"].tap()
         XCTAssertTrue(app.staticTexts["Đang tạm dừng lưu"].waitForExistence(timeout: 3))
 

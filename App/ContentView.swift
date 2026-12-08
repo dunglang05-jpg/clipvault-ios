@@ -193,7 +193,6 @@ struct EmptyStateView: View {
 struct ClipDetailView: View {
     @ObservedObject var store: ClipStore
     let itemID: UUID
-    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
 
