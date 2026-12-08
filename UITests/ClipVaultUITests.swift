@@ -11,25 +11,24 @@ final class ClipVaultUITests: XCTestCase {
     }
 
     private func launch(seed: [String]? = nil, skipCapture: Bool = true) {
-        app.launchArguments = ["-uiTesting", "-reset"] + (skipCapture ? ["-skipCapture"] : [])
+        app.launchArguments = ["-uiTesting", "-reset"] + (skipCapture ? ["-skipCapture"] : ["-liveCapture"])
         if let seed { app.launchEnvironment["UITEST_SEED"] = seed.joined(separator: "|") }
         app.launch()
     }
 
-    /// iOS asks "Allow Paste?" when the app reads text copied in another app. Tap Allow.
-    private func allowPasteIfAsked(timeout: TimeInterval = 6) {
+    /// iOS asks "Allow Paste?" when the app reads text copied in another app.
+    /// While that alert is up the app's main thread is blocked, so only SpringBoard is queried here.
+    private func allowPasteIfAsked(timeout: TimeInterval = 10) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let labels = ["Allow Paste", "Cho phép dán"]
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            for target in [app!, springboard] {
-                for l in labels {
-                    let b = target.buttons[l]
-                    if b.exists { b.tap(); return }
-                }
+        let alert = springboard.alerts.firstMatch
+        if alert.waitForExistence(timeout: timeout) {
+            let allow = alert.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Allow' OR label CONTAINS[c] 'Cho phép'")).firstMatch
+            if allow.exists {
+                allow.tap()
+            } else {
+                // Unknown wording: the allow button is the first one.
+                alert.buttons.element(boundBy: 0).tap()
             }
-            if app.cells.count > 0 { return }
-            usleep(300_000)
         }
     }
 
@@ -76,7 +75,7 @@ final class ClipVaultUITests: XCTestCase {
         let pin = app.buttons["Ghim"]
         XCTAssertTrue(pin.waitForExistence(timeout: 3))
         pin.tap()
-        XCTAssertTrue(app.staticTexts["Đã ghim"].waitForExistence(timeout: 3), "pinned section header")
+        XCTAssertTrue(app.staticTexts["pinnedHeader"].waitForExistence(timeout: 3), "pinned section header")
         // Pinned item is shown above the others.
         XCTAssertLessThan(cell("Cũ nhất").frame.minY, cell("Mới nhất").frame.minY)
     }

@@ -75,8 +75,10 @@ struct ContentView: View {
             let recent = results.filter { !$0.pinned }
             List {
                 if !pinned.isEmpty {
-                    Section("Đã ghim") {
+                    Section {
                         ForEach(pinned) { row($0) }
+                    } header: {
+                        Text("Đã ghim").accessibilityIdentifier("pinnedHeader")
                     }
                 }
                 if !recent.isEmpty {

@@ -62,6 +62,8 @@ final class AppModel: ObservableObject {
         store.reload()
         capture.captureIfChanged(source: .app)
         timer?.invalidate()
+        // In UI tests the simulator may sync the Mac's clipboard at random times; only poll when asked.
+        if isUITesting && !ProcessInfo.processInfo.arguments.contains("-liveCapture") { return }
         // While the app is open, notice new copies (e.g. copied from the share sheet or split view).
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.capture.captureIfChanged(source: .app)
