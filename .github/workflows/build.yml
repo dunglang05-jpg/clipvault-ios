@@ -4,6 +4,13 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
@@ -69,6 +76,15 @@ jobs:
           cp -R "$APP" out/Payload/
           (cd out && zip -qry ClipVault.ipa Payload)
           ls -la out
+
+      - name: Publish release (only when every test passed)
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" out/ClipVault.ipa --title "ClipVault $TAG" \
+            --notes "Bản build tự động, đã qua toàn bộ test (unit + giao diện trên iPhone giả lập). Tải file ClipVault.ipa bên dưới."
 
       - uses: actions/upload-artifact@v4
         if: always()
