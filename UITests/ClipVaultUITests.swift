@@ -20,19 +20,20 @@ final class ClipVaultUITests: XCTestCase {
     /// While that alert is up the app's main thread is blocked, so only SpringBoard is queried here.
     private func allowPasteIfAsked(timeout: TimeInterval = 10) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let alert = springboard.alerts.firstMatch
-        if alert.waitForExistence(timeout: timeout) {
+        var handled = 0
+        var wait = timeout
+        // Handle every paste alert that shows up (iOS may ask more than once), then stop.
+        while springboard.alerts.firstMatch.waitForExistence(timeout: wait), handled < 4 {
+            let alert = springboard.alerts.firstMatch
+            let labels = alert.buttons.allElementsBoundByIndex.map(\.label)
+            diag("paste alert #\(handled + 1) buttons: " + labels.joined(separator: " | "))
             let allow = alert.buttons.matching(NSPredicate(format: "label ==[c] 'Allow Paste' OR label BEGINSWITH[c] 'Allow' OR label BEGINSWITH[c] 'Cho phép'")).firstMatch
-            diag("paste alert buttons: " + alert.buttons.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
-            if allow.exists {
-                allow.tap()
-            } else {
-                // Unknown wording: the allow button is the first one.
-                alert.buttons.element(boundBy: 0).tap()
-            }
-        } else {
-            diag("no SpringBoard alert. springboard tree:\n" + springboard.debugDescription)
+            if allow.exists { allow.tap() } else { alert.buttons.element(boundBy: labels.count - 1).tap() }
+            handled += 1
+            wait = 3
+            sleep(1)
         }
+        if handled == 0 { diag("no SpringBoard alert") }
     }
 
     private func diag(_ text: String) {
