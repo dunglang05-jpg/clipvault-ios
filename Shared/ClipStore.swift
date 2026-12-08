@@ -8,10 +8,27 @@ import CryptoKit
 final class ClipStore: ObservableObject {
     struct Settings: Codable, Equatable {
         var paused: Bool = false
+        /// Unpinned items not copied for this many days are deleted. 0 = never.
+        var autoDeleteDays: Int = ClipStore.defaultAutoDeleteDays
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            paused = try c.decodeIfPresent(Bool.self, forKey: .paused) ?? false
+            autoDeleteDays = try c.decodeIfPresent(Int.self, forKey: .autoDeleteDays) ?? ClipStore.defaultAutoDeleteDays
+        }
     }
+
+    static let defaultAutoDeleteDays = 7
+    static let autoDeleteChoices = [0, 1, 7, 30]
 
     @Published private(set) var items: [ClipItem] = []
     @Published private(set) var isPaused: Bool = false
+    @Published private(set) var autoDeleteDays: Int = ClipStore.defaultAutoDeleteDays
+
+    /// Current time; tests replace it.
+    var now: () -> Date = { Date() }
 
     let directory: URL
     let maxItems: Int
@@ -32,15 +49,56 @@ final class ClipStore: ObservableObject {
     // MARK: - Reading
 
     func reload() {
+        reloadSettings()
         let loaded = coordinatedRead()
+        if Self.hasExpired(loaded, days: autoDeleteDays, now: now()) {
+            mutate { _ in }   // writes the list without expired items
+            return
+        }
         let sorted = Self.sorted(loaded)
         if sorted != items { items = sorted }
-        reloadSettings()
     }
 
     func reloadSettings() {
         let s = readSettings()
         if s.paused != isPaused { isPaused = s.paused }
+        if s.autoDeleteDays != autoDeleteDays { autoDeleteDays = s.autoDeleteDays }
+    }
+
+    /// Deletes unpinned items older than `autoDeleteDays` right away.
+    func purgeExpired() {
+        reloadSettings()
+        mutate { _ in }
+    }
+
+    func setAutoDeleteDays(_ days: Int) {
+        var s = readSettings()
+        s.autoDeleteDays = max(0, days)
+        writeSettings(s)
+        autoDeleteDays = s.autoDeleteDays
+        mutate { _ in }
+    }
+
+    static func hasExpired(_ list: [ClipItem], days: Int, now: Date) -> Bool {
+        guard days > 0 else { return false }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        return list.contains { !$0.pinned && $0.lastCopiedAt < cutoff }
+    }
+
+    /// Removes unpinned items not copied within `days`. Returns what was removed.
+    static func removeExpired(_ list: inout [ClipItem], days: Int, now: Date) -> [ClipItem] {
+        guard days > 0 else { return [] }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        let removed = list.filter { !$0.pinned && $0.lastCopiedAt < cutoff }
+        guard !removed.isEmpty else { return [] }
+        list.removeAll { !$0.pinned && $0.lastCopiedAt < cutoff }
+        return removed
+    }
+
+    /// UI tests only: writes items exactly as given (no expiry), then reloads.
+    func replaceAllForTesting(_ list: [ClipItem]) {
+        if let data = try? JSONEncoder().encode(list) { try? data.write(to: itemsURL, options: .atomic) }
+        reload()
     }
 
     func item(id: UUID) -> ClipItem? { items.first { $0.id == id } }
@@ -176,10 +234,14 @@ final class ClipStore: ObservableObject {
     func setPaused(_ paused: Bool) {
         var s = readSettings()
         s.paused = paused
+        writeSettings(s)
+        isPaused = paused
+    }
+
+    private func writeSettings(_ s: Settings) {
         if let data = try? JSONEncoder().encode(s) {
             try? data.write(to: settingsURL, options: .atomic)
         }
-        isPaused = paused
     }
 
     // MARK: - Helpers
@@ -217,12 +279,14 @@ final class ClipStore: ObservableObject {
         var final: [ClipItem] = []
         var trimmed: [ClipItem] = []
         let maxItems = self.maxItems
+        let days = self.autoDeleteDays
+        let now = self.now()
         let coordinator = NSFileCoordinator()
         var error: NSError?
         coordinator.coordinate(writingItemAt: itemsURL, options: .forMerging, error: &error) { url in
             var list = Self.decode(from: url)
             body(&list)
-            trimmed = Self.trim(&list, maxItems: maxItems)
+            trimmed = Self.trim(&list, maxItems: maxItems) + Self.removeExpired(&list, days: days, now: now)
             Self.encode(list, to: url)
             final = list
         }
@@ -230,7 +294,7 @@ final class ClipStore: ObservableObject {
             // Coordination failed (should not happen); fall back to a direct write.
             var list = Self.decode(from: itemsURL)
             body(&list)
-            trimmed = Self.trim(&list, maxItems: maxItems)
+            trimmed = Self.trim(&list, maxItems: maxItems) + Self.removeExpired(&list, days: days, now: now)
             Self.encode(list, to: itemsURL)
             final = list
         }

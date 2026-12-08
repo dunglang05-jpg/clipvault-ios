@@ -161,6 +161,20 @@ final class ClipVaultUITests: XCTestCase {
         XCTAssertFalse(cell("Xóa 2").exists)
     }
 
+    func testAutoDeleteAfter7DaysKeepsPinned() {
+        app.launchEnvironment["UITEST_SEED_OLD"] = "Cũ 10 ngày"
+        app.launchEnvironment["UITEST_SEED_OLD_PINNED"] = "Ghim từ 10 ngày trước"
+        launch(seed: ["Mới copy"])
+        XCTAssertTrue(cell("Mới copy").waitForExistence(timeout: 5))
+        XCTAssertTrue(cell("Ghim từ 10 ngày trước").exists, "pinned item must be kept")
+        XCTAssertFalse(cell("Cũ 10 ngày").exists, "unpinned item older than 7 days must be deleted")
+        app.buttons["settingsButton"].tap()
+        XCTAssertTrue(app.staticTexts["Tự động xóa"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["autoDeletePicker"].firstMatch.exists)
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Sau 7 ngày'")).firstMatch.exists
+                      || app.staticTexts["Sau 7 ngày"].exists, "default is 7 days")
+    }
+
     private func waitForDisappear(_ el: XCUIElement, timeout: TimeInterval = 4) -> Bool {
         let exp = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: el)
         return XCTWaiter().wait(for: [exp], timeout: timeout) == .completed

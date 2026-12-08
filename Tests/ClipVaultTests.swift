@@ -41,7 +41,12 @@ final class ClipStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    func makeStore(max: Int = 5000) -> ClipStore { ClipStore(directory: dir, maxItems: max) }
+    /// Auto-delete is turned off here because these tests use fixed dates from 1970.
+    func makeStore(max: Int = 5000) -> ClipStore {
+        let s = ClipStore(directory: dir, maxItems: max)
+        if s.autoDeleteDays != 0 { s.setAutoDeleteDays(0) }
+        return s
+    }
 
     func testAddTextPersistsAcrossInstances() {
         let a = makeStore()
@@ -181,6 +186,104 @@ final class ClipStoreTests: XCTestCase {
         let s = makeStore()
         XCTAssertTrue(s.items.isEmpty)
         XCTAssertNotNil(s.addText("ok", source: .app))
+    }
+}
+
+final class AutoDeleteTests: XCTestCase {
+    var dir: URL!
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    let day: TimeInterval = 86_400
+
+    override func setUp() {
+        super.setUp()
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("cvauto-\(UUID().uuidString)")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: dir)
+        super.tearDown()
+    }
+
+    func store(at date: Date) -> ClipStore {
+        let s = ClipStore(directory: dir)
+        s.now = { date }
+        return s
+    }
+
+    func testDefaultIsSevenDays() {
+        XCTAssertEqual(ClipStore(directory: dir).autoDeleteDays, 7)
+    }
+
+    func testOldUnpinnedDeletedPinnedKept() {
+        let s = store(at: t0)
+        s.addText("cũ", source: .app, date: t0)
+        let pinned = s.addText("ghim", source: .app, date: t0)!
+        s.setPinned(id: pinned.id, true)
+        s.addText("6 ngày", source: .app, date: t0.addingTimeInterval(6 * day))
+
+        let later = store(at: t0.addingTimeInterval(8 * day))
+        later.purgeExpired()
+        XCTAssertEqual(Set(later.items.compactMap(\.text)), ["ghim", "6 ngày"])
+        // Also persisted for the keyboard / next launch.
+        XCTAssertEqual(Set(store(at: t0.addingTimeInterval(8 * day)).items.compactMap(\.text)), ["ghim", "6 ngày"])
+    }
+
+    func testOpeningStoreLaterPurgesAutomatically() {
+        let s = store(at: t0)
+        s.addText("sẽ hết hạn", source: .app, date: t0)
+        let s2 = ClipStore(directory: dir)
+        s2.now = { self.t0.addingTimeInterval(7 * self.day + 1) }
+        s2.reload()
+        XCTAssertTrue(s2.items.isEmpty)
+    }
+
+    func testCopyingAgainResetsTheClock() {
+        let s = store(at: t0)
+        s.addText("dùng lại", source: .app, date: t0)
+        s.now = { self.t0.addingTimeInterval(6 * self.day) }
+        s.addText("dùng lại", source: .app, date: t0.addingTimeInterval(6 * day))
+        s.now = { self.t0.addingTimeInterval(10 * self.day) }
+        s.purgeExpired()
+        XCTAssertEqual(s.items.map(\.text), ["dùng lại"])
+    }
+
+    func testOffKeepsEverything() {
+        let s = store(at: t0)
+        s.setAutoDeleteDays(0)
+        s.addText("giữ", source: .app, date: t0)
+        s.now = { self.t0.addingTimeInterval(400 * self.day) }
+        s.purgeExpired()
+        XCTAssertEqual(s.items.count, 1)
+    }
+
+    func testChangingSettingPurgesImmediatelyAndIsShared() {
+        let s = store(at: t0.addingTimeInterval(3 * day))
+        s.setAutoDeleteDays(0)
+        s.addText("3 ngày trước", source: .app, date: t0)
+        s.setAutoDeleteDays(1)
+        XCTAssertTrue(s.items.isEmpty)
+        XCTAssertEqual(ClipStore(directory: dir).autoDeleteDays, 1)
+    }
+
+    func testOldSettingsFileStillLoads() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"{"paused":true}"#.utf8).write(to: dir.appendingPathComponent("settings.json"))
+        let s = ClipStore(directory: dir)
+        XCTAssertTrue(s.isPaused)
+        XCTAssertEqual(s.autoDeleteDays, 7)
+    }
+
+    func testExpiredImageFileRemoved() throws {
+        let s = store(at: t0)
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { ctx in
+            UIColor.green.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let item = try XCTUnwrap(s.addImage(png, source: .app, date: t0))
+        let url = try XCTUnwrap(s.imageURL(for: item))
+        s.now = { self.t0.addingTimeInterval(8 * self.day) }
+        s.purgeExpired()
+        XCTAssertTrue(s.items.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 }
 

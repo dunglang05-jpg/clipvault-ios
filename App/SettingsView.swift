@@ -22,6 +22,23 @@ struct SettingsView: View {
                     Text("Mật khẩu copy từ trình quản lý mật khẩu (1Password, Bitwarden…) sẽ không được lưu.")
                 }
 
+                Section {
+                    Picker("Tự động xóa", selection: Binding(
+                        get: { store.autoDeleteDays },
+                        set: { store.setAutoDeleteDays($0) }
+                    )) {
+                        Text("Không bao giờ").tag(0)
+                        Text("Sau 1 ngày").tag(1)
+                        Text("Sau 7 ngày").tag(7)
+                        Text("Sau 30 ngày").tag(30)
+                    }
+                    .accessibilityIdentifier("autoDeletePicker")
+                } header: {
+                    Text("Tự động xóa")
+                } footer: {
+                    Text("Mục không được copy lại trong khoảng thời gian này sẽ tự xóa. Mục đã ghim luôn được giữ lại.")
+                }
+
                 Section("Hướng dẫn cài đặt") {
                     GuideRow(title: "1. Không bị hỏi \"Cho phép dán\"", steps: [
                         "Mở Cài đặt → ClipVault",

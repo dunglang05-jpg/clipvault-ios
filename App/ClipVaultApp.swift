@@ -61,6 +61,18 @@ final class AppModel: ObservableObject {
                 store.addText(s, source: .manual, date: base.addingTimeInterval(Double(i)))
             }
         }
+        let env = ProcessInfo.processInfo.environment
+        if env["UITEST_SEED_OLD"] != nil || env["UITEST_SEED_OLD_PINNED"] != nil {
+            let old = Date().addingTimeInterval(-10 * 86_400)
+            var list = store.items
+            for s in (env["UITEST_SEED_OLD"] ?? "").components(separatedBy: "|") where !s.isEmpty {
+                list.append(ClipItem(kind: .text, text: s, date: old, source: .manual))
+            }
+            for s in (env["UITEST_SEED_OLD_PINNED"] ?? "").components(separatedBy: "|") where !s.isEmpty {
+                list.append(ClipItem(kind: .text, text: s, date: old, pinned: true, source: .manual))
+            }
+            store.replaceAllForTesting(list)
+        }
         if args.contains("-skipCapture") {
             capture.markCurrentAsSeen()
         }
