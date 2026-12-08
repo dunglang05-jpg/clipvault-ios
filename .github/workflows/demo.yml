@@ -54,10 +54,12 @@ jobs:
           xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec=h264 --force demo.mov &
           REC=$!
           sleep 3
+          export TEST_RUNNER_DEMO=1
+          export TEST_RUNNER_SHOT_DIR="$PWD/shots"
           xcodebuild test-without-building -project ClipVault.xcodeproj -scheme ClipVault \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath dd \
             -only-testing:ClipVaultUITests/DemoTests -resultBundlePath demo.xcresult \
-            TEST_RUNNER_DEMO=1 TEST_RUNNER_SHOT_DIR="$PWD/shots" 2>&1 | grep -E "error:|Test Case|TEST" || true
+            2>&1 | grep -E "error:|Test Case|TEST" || true
           sleep 2
           kill -INT $REC || true
           wait $REC || true
