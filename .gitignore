@@ -1,0 +1,6 @@
+*.xcodeproj
+build/
+out/
+*.xcresult
+*.log
+.DS_Store

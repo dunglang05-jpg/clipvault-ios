@@ -1,0 +1,93 @@
+name: Build & Test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          xcodegen generate
+
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          best=None
+          for rt,devs in d.items():
+              if "iOS" not in rt: continue
+              ver=tuple(int(x) for x in rt.split("iOS-")[-1].split("-"))
+              for x in devs:
+                  if x["name"].startswith("iPhone") and (best is None or ver>best[0]):
+                      best=(ver,x["udid"],x["name"])
+          print(best[1]); print(best, file=sys.stderr)')
+          echo "udid=$UDID" >> $GITHUB_OUTPUT
+          xcrun simctl boot "$UDID" || true
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project ClipVault.xcodeproj -scheme ClipVault \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:ClipVaultTests -resultBundlePath unit.xcresult \
+            CODE_SIGN_IDENTITY=- 2>&1 | tee unit.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|BUILD FAILED" || true
+          grep -q "TEST SUCCEEDED" unit.log
+
+      - name: UI tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project ClipVault.xcodeproj -scheme ClipVault \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:ClipVaultUITests -resultBundlePath ui.xcresult \
+            CODE_SIGN_IDENTITY=- 2>&1 | tee ui.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|BUILD FAILED" || true
+          grep -q "TEST SUCCEEDED" ui.log
+
+      - name: Build device app (.ipa)
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild -project ClipVault.xcodeproj -scheme ClipVault -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee device.log | grep -E "error:|warning: .*Swift|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" device.log
+          APP=build/Build/Products/Release-iphoneos/ClipVault.app
+          # Ad-hoc sign so the entitlements (App Group) are embedded; sideload tools re-sign with your Apple ID.
+          codesign -f -s - --entitlements Keyboard/Keyboard.entitlements "$APP/PlugIns/ClipVaultKeyboard.appex"
+          codesign -f -s - --entitlements App/App.entitlements "$APP"
+          codesign -d --entitlements - "$APP" || true
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry ClipVault.ipa Payload)
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClipVault-ipa
+          path: out/ClipVault.ipa
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: |
+            *.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcresults
+          path: "*.xcresult"
+          if-no-files-found: ignore

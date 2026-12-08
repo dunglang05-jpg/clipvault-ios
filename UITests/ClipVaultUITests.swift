@@ -1,0 +1,147 @@
+import XCTest
+
+final class ClipVaultUITests: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    private func launch(seed: [String]? = nil, skipCapture: Bool = true) {
+        app.launchArguments = ["-uiTesting", "-reset"] + (skipCapture ? ["-skipCapture"] : [])
+        if let seed { app.launchEnvironment["UITEST_SEED"] = seed.joined(separator: "|") }
+        app.launch()
+    }
+
+    /// iOS asks "Allow Paste?" when the app reads text copied in another app. Tap Allow.
+    private func allowPasteIfAsked(timeout: TimeInterval = 6) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let labels = ["Allow Paste", "Cho phép dán"]
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            for target in [app!, springboard] {
+                for l in labels {
+                    let b = target.buttons[l]
+                    if b.exists { b.tap(); return }
+                }
+            }
+            if app.staticTexts.matching(identifier: "clipRow").count > 0 { return }
+            usleep(300_000)
+        }
+    }
+
+    private func cell(_ text: String) -> XCUIElement {
+        app.staticTexts[text].firstMatch
+    }
+
+    func testEmptyStateOnFirstLaunch() {
+        launch()
+        XCTAssertTrue(app.otherElements["emptyState"].waitForExistence(timeout: 5)
+                      || app.staticTexts["Chưa có gì"].waitForExistence(timeout: 2))
+    }
+
+    func testCopiedTextIsSavedAutomaticallyWhenAppOpens() {
+        let token = "UITest copy \(Int.random(in: 1000...9999))"
+        UIPasteboard.general.string = token
+        launch(skipCapture: false)
+        allowPasteIfAsked()
+        XCTAssertTrue(cell(token).waitForExistence(timeout: 8), "copied text should appear in history")
+
+        // Copy something new while the app is in background, then come back.
+        let token2 = "Lần thứ hai \(Int.random(in: 1000...9999))"
+        XCUIDevice.shared.press(.home)
+        UIPasteboard.general.string = token2
+        app.activate()
+        allowPasteIfAsked()
+        XCTAssertTrue(cell(token2).waitForExistence(timeout: 8))
+        XCTAssertTrue(cell(token).exists, "older item must still be there")
+    }
+
+    func testTapCopiesAndShowsToast() {
+        launch(seed: ["Một", "Hai"])
+        let row = cell("Hai")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Đã copy"].waitForExistence(timeout: 3))
+    }
+
+    func testPinMovesItemToPinnedSection() {
+        launch(seed: ["Cũ nhất", "Giữa", "Mới nhất"])
+        let row = cell("Cũ nhất")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeRight()
+        let pin = app.buttons["Ghim"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 3))
+        pin.tap()
+        XCTAssertTrue(app.staticTexts["Đã ghim"].waitForExistence(timeout: 3), "pinned section header")
+        // Pinned item is shown above the others.
+        XCTAssertLessThan(cell("Cũ nhất").frame.minY, cell("Mới nhất").frame.minY)
+    }
+
+    func testSwipeToDelete() {
+        launch(seed: ["Xóa tôi", "Giữ tôi"])
+        let row = cell("Xóa tôi")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft()
+        let del = app.buttons["Xóa"]
+        XCTAssertTrue(del.waitForExistence(timeout: 3))
+        del.tap()
+        XCTAssertTrue(waitForDisappear(cell("Xóa tôi")))
+        XCTAssertTrue(cell("Giữ tôi").exists)
+    }
+
+    func testSearchWithoutAccents() {
+        launch(seed: ["Xin chào Việt Nam", "Hello world", "Số điện thoại 0909"])
+        XCTAssertTrue(cell("Hello world").waitForExistence(timeout: 5))
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText("viet nam")
+        XCTAssertTrue(cell("Xin chào Việt Nam").waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForDisappear(cell("Hello world")))
+    }
+
+    func testPauseStopsSaving() {
+        launch(seed: ["Có sẵn"])
+        XCTAssertTrue(cell("Có sẵn").waitForExistence(timeout: 5))
+        app.buttons["settingsButton"].tap()
+        let toggle = app.switches["pauseToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        if let v = toggle.value as? String, v == "0" || v == "false" { toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap() }
+        app.buttons["Xong"].tap()
+        XCTAssertTrue(app.staticTexts["Đang tạm dừng lưu"].waitForExistence(timeout: 3))
+
+        let token = "Không được lưu \(Int.random(in: 1000...9999))"
+        XCUIDevice.shared.press(.home)
+        UIPasteboard.general.string = token
+        app.activate()
+        sleep(3)
+        XCTAssertFalse(cell(token).exists, "paused: must not save")
+    }
+
+    func testClearAllKeepsPinned() {
+        launch(seed: ["Ghim cái này", "Xóa 1", "Xóa 2"])
+        let row = cell("Ghim cái này")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeRight()
+        app.buttons["Ghim"].tap()
+        app.buttons["settingsButton"].tap()
+        let clear = app.buttons["clearAllButton"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 3))
+        clear.tap()
+        let confirm = app.buttons["Xóa"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        confirm.tap()
+        app.buttons["Xong"].tap()
+        XCTAssertTrue(cell("Ghim cái này").waitForExistence(timeout: 3))
+        XCTAssertFalse(cell("Xóa 1").exists)
+        XCTAssertFalse(cell("Xóa 2").exists)
+    }
+
+    private func waitForDisappear(_ el: XCUIElement, timeout: TimeInterval = 4) -> Bool {
+        let exp = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: el)
+        return XCTWaiter().wait(for: [exp], timeout: timeout) == .completed
+    }
+}
