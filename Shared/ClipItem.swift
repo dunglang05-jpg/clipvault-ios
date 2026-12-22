@@ -23,6 +23,9 @@ struct ClipItem: Identifiable, Codable, Equatable, Hashable {
     var pinned: Bool
     var copyCount: Int
     var source: ClipSource
+    /// Earlier texts of an edited item. If one of them is copied again, it counts as this item
+    /// (no duplicate). Optional so history saved by older versions still loads.
+    var aliases: [String]?
 
     init(
         id: UUID = UUID(),
@@ -42,6 +45,11 @@ struct ClipItem: Identifiable, Codable, Equatable, Hashable {
         self.pinned = pinned
         self.copyCount = 1
         self.source = source
+        self.aliases = nil
+    }
+
+    func matches(text t: String) -> Bool {
+        kind != .image && (text == t || (aliases ?? []).contains(t))
     }
 
     /// Short single-paragraph text used in lists.

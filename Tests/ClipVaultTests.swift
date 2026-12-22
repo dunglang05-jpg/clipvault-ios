@@ -147,6 +147,59 @@ final class ClipStoreTests: XCTestCase {
         XCTAssertEqual(Set(app.items.compactMap(\.text)), ["từ app", "từ bàn phím"])
     }
 
+    func testEditedItemIsNotDuplicatedWhenOriginalIsCopiedAgain() {
+        let s = makeStore()
+        let item = s.addText("bản gốc", source: .app)!
+        s.updateText(id: item.id, to: "bản đã sửa")
+        // The original text is still on the clipboard and gets captured again (app, keyboard or shortcut).
+        let again = s.addText("bản gốc", source: .keyboard)
+        XCTAssertEqual(s.items.count, 1)
+        XCTAssertEqual(again?.id, item.id)
+        XCTAssertEqual(s.items.first?.text, "bản đã sửa")
+        // Also true after restarting (aliases are saved).
+        let reopened = makeStore()
+        reopened.addText("bản gốc", source: .app)
+        XCTAssertEqual(reopened.items.map(\.text), ["bản đã sửa"])
+    }
+
+    func testEditingTwiceRemembersAllOldTexts() {
+        let s = makeStore()
+        let item = s.addText("v1", source: .app)!
+        s.updateText(id: item.id, to: "v2")
+        s.updateText(id: item.id, to: "v3")
+        s.addText("v1", source: .app)
+        s.addText("v2", source: .app)
+        XCTAssertEqual(s.items.map(\.text), ["v3"])
+    }
+
+    func testEditBackToOriginalWorks() {
+        let s = makeStore()
+        let item = s.addText("A", source: .app)!
+        s.updateText(id: item.id, to: "B")
+        s.updateText(id: item.id, to: "A")
+        XCTAssertEqual(s.items.map(\.text), ["A"])
+        s.addText("B", source: .app)
+        XCTAssertEqual(s.items.count, 1, "B is now an old version of the same item")
+    }
+
+    func testEditToTextOfAnotherItemMergesThem() {
+        let s = makeStore()
+        let a = s.addText("trùng", source: .app)!
+        let b = s.addText("sẽ sửa", source: .app)!
+        s.setPinned(id: a.id, true)
+        s.updateText(id: b.id, to: "trùng")
+        XCTAssertEqual(s.items.count, 1)
+        XCTAssertEqual(s.items.first?.text, "trùng")
+        XCTAssertTrue(s.items.first!.pinned, "merged item keeps the pin")
+    }
+
+    func testOldHistoryWithoutAliasesStillLoads() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json = #"[{"id":"7E57D004-2B97-0E7A-B45F-5387367791CD","kind":"text","text":"cũ","createdAt":700000000,"lastCopiedAt":700000000,"pinned":false,"copyCount":1,"source":"app"}]"#
+        try Data(json.utf8).write(to: dir.appendingPathComponent("items.json"))
+        XCTAssertEqual(makeStore().items.map(\.text), ["cũ"])
+    }
+
     func testUpdateText() {
         let s = makeStore()
         let item = s.addText("sai chính tả", source: .app)!
@@ -356,6 +409,18 @@ final class CaptureTests: XCTestCase {
         }
         pb.copyImage(png)
         XCTAssertEqual(capture.captureIfChanged(source: .app)?.kind, .image)
+    }
+
+    func testAppAndKeyboardShareWhatTheyHaveSeen() {
+        let seen = ClipboardCapture.sharedSeenURL(for: store)
+        let appCapture = ClipboardCapture(store: store, pasteboard: pb, key: "a", seenURL: seen)
+        let keyboardCapture = ClipboardCapture(store: store, pasteboard: pb, key: "k", seenURL: seen)
+        let item = store.addText("gốc", source: .app)!
+        pb.copy("gốc")
+        XCTAssertNotNil(appCapture.captureIfChanged(source: .app))
+        store.updateText(id: item.id, to: "đã sửa")
+        XCTAssertNil(keyboardCapture.captureIfChanged(source: .keyboard), "keyboard must not save the same copy again")
+        XCTAssertEqual(store.items.map(\.text), ["đã sửa"])
     }
 
     func testMarkSeenSkipsOwnCopy() {

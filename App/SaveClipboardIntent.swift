@@ -30,8 +30,11 @@ struct SaveClipboardIntent: AppIntent {
             store.addText(t, source: .shortcut)
             return .result(value: t, dialog: "Đã lưu vào ClipVault")
         }
-        let capture = ClipboardCapture(store: store, pasteboard: Self.makePasteboard())
-        if let item = capture.captureNow(source: .shortcut) {
+        let capture = ClipboardCapture(store: store, pasteboard: Self.makePasteboard(),
+                                       seenURL: ClipboardCapture.sharedSeenURL(for: store))
+        let item = capture.captureNow(source: .shortcut)
+        capture.markCurrentAsSeen()
+        if let item {
             return .result(value: item.text ?? "Ảnh", dialog: "Đã lưu vào ClipVault")
         }
         return .result(value: "", dialog: "Clipboard đang trống")

@@ -30,7 +30,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         store = ClipStore(directory: AppGroup.dataDirectory())
-        capture = ClipboardCapture(store: store, pasteboard: SystemPasteboard(), key: "cv.keyboard.lastChangeCount")
+        capture = ClipboardCapture(store: store, pasteboard: SystemPasteboard(), key: "cv.keyboard.lastChangeCount",
+                                   seenURL: ClipboardCapture.sharedSeenURL(for: store))
         model = KeyboardModel(store: store)
 
         let actions = KeyboardActions(

@@ -175,6 +175,49 @@ final class ClipVaultUITests: XCTestCase {
                       || app.staticTexts["Sau 7 ngày"].exists, "default is 7 days")
     }
 
+    func testEditDoesNotCreateDuplicate() {
+        let original = "Bản gốc \(Int.random(in: 1000...9999))"
+        let edited = "Đã sửa xong"
+        UIPasteboard.general.string = original
+        launch(skipCapture: false)
+        allowPasteIfAsked()
+        XCTAssertTrue(cell(original).waitForExistence(timeout: 8))
+
+        // Long press -> Xem / Sửa -> replace text -> Lưu
+        cell(original).press(forDuration: 1.2)
+        let editMenu = app.buttons["Xem / Sửa"]
+        XCTAssertTrue(editMenu.waitForExistence(timeout: 3))
+        editMenu.tap()
+        let editor = app.textViews["detailEditor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        editor.tap()
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count + 5))
+        editor.typeText(edited)
+        app.buttons["saveEditButton"].tap()
+
+        XCTAssertTrue(cell(edited).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Đã lưu và copy"].waitForExistence(timeout: 3))
+        XCTAssertFalse(cell(original).exists)
+        XCTAssertEqual(app.cells.count, 1, "editing must keep exactly one item")
+
+        // Leave and come back: the edited text is on the clipboard now; nothing new is added.
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        app.activate()
+        allowPasteIfAsked(timeout: 3)
+        sleep(2)
+        XCTAssertEqual(app.cells.count, 1, "returning to the app must not add a copy")
+
+        // The old text is copied again somewhere else: still one item.
+        XCUIDevice.shared.press(.home)
+        UIPasteboard.general.string = original
+        app.activate()
+        allowPasteIfAsked()
+        sleep(2)
+        XCTAssertEqual(app.cells.count, 1, "copying the original again must not bring back a duplicate")
+        XCTAssertTrue(cell(edited).exists)
+    }
+
     private func waitForDisappear(_ el: XCUIElement, timeout: TimeInterval = 4) -> Bool {
         let exp = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: el)
         return XCTWaiter().wait(for: [exp], timeout: timeout) == .completed

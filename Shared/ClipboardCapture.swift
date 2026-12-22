@@ -45,17 +45,39 @@ final class ClipboardCapture {
     let pasteboard: PasteboardSource
     private let defaults: UserDefaults
     private let key: String
+    /// When set, the "last seen" clipboard number is kept in this file, shared by the app,
+    /// the keyboard and the shortcut, so one of them never re-saves what another already handled.
+    private let seenURL: URL?
 
-    init(store: ClipStore, pasteboard: PasteboardSource, defaults: UserDefaults = .standard, key: String = "cv.lastChangeCount") {
+    init(store: ClipStore, pasteboard: PasteboardSource, defaults: UserDefaults = .standard,
+         key: String = "cv.lastChangeCount", seenURL: URL? = nil) {
         self.store = store
         self.pasteboard = pasteboard
         self.defaults = defaults
         self.key = key
+        self.seenURL = seenURL
+    }
+
+    /// Shared file location used by the app, the keyboard and the shortcut.
+    static func sharedSeenURL(for store: ClipStore) -> URL {
+        store.directory.appendingPathComponent("last-change-count.txt")
     }
 
     var lastSeenChangeCount: Int {
-        get { (defaults.object(forKey: key) as? Int) ?? Int.min }
-        set { defaults.set(newValue, forKey: key) }
+        get {
+            if let url = seenURL {
+                guard let s = try? String(contentsOf: url, encoding: .utf8), let v = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) else { return Int.min }
+                return v
+            }
+            return (defaults.object(forKey: key) as? Int) ?? Int.min
+        }
+        set {
+            if let url = seenURL {
+                try? String(newValue).write(to: url, atomically: true, encoding: .utf8)
+            } else {
+                defaults.set(newValue, forKey: key)
+            }
+        }
     }
 
     /// Marks the current clipboard as already handled (e.g. after we copied something ourselves).

@@ -65,7 +65,9 @@ struct ContentView: View {
                     SettingsView(store: store)
                 }
                 .sheet(item: $detailItem) { item in
-                    ClipDetailView(store: store, itemID: item.id)
+                    ClipDetailView(store: store, itemID: item.id) { id, text in
+                        model.saveEdit(id: id, text: text)
+                    }
                 }
         }
     }
@@ -205,6 +207,7 @@ struct EmptyStateView: View {
 struct ClipDetailView: View {
     @ObservedObject var store: ClipStore
     let itemID: UUID
+    var onSave: (UUID, String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
 
@@ -230,9 +233,10 @@ struct ClipDetailView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lưu") {
-                        store.updateText(id: itemID, to: draft)
+                        onSave(itemID, draft)
                         dismiss()
                     }
+                    .accessibilityIdentifier("saveEditButton")
                     .disabled(store.item(id: itemID)?.kind == .image)
                 }
             }

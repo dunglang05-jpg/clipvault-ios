@@ -136,7 +136,7 @@ final class ClipStore: ObservableObject {
         let kind: ClipKind = Self.isLink(text) ? .link : .text
         var result: ClipItem?
         mutate { list in
-            if let i = list.firstIndex(where: { $0.kind != .image && $0.text == text }) {
+            if let i = list.firstIndex(where: { $0.matches(text: text) }) {
                 list[i].lastCopiedAt = date
                 list[i].copyCount += 1
                 result = list[i]
@@ -200,14 +200,41 @@ final class ClipStore: ObservableObject {
         setPinned(id: id, !current.pinned)
     }
 
-    func updateText(id: UUID, to newText: String) {
-        guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    /// Changes an item's text. The old text is remembered so copying it again later does not
+    /// add it back as a second item. If another item already has the new text, the two are merged.
+    @discardableResult
+    func updateText(id: UUID, to newText: String, date: Date? = nil) -> ClipItem? {
+        guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var result: ClipItem?
+        var removed: [ClipItem] = []
         mutate { list in
-            if let i = list.firstIndex(where: { $0.id == id }), list[i].kind != .image {
-                list[i].text = newText
-                list[i].kind = Self.isLink(newText) ? .link : .text
+            guard let i = list.firstIndex(where: { $0.id == id }), list[i].kind != .image else { return }
+            var item = list[i]
+            if let old = item.text, old != newText {
+                var al = item.aliases ?? []
+                if !al.contains(old) { al.append(old) }
+                al.removeAll { $0 == newText }
+                item.aliases = al
             }
+            item.text = newText
+            item.kind = Self.isLink(newText) ? .link : .text
+            if let d = date { item.lastCopiedAt = d }
+            // Merge any other item that already holds the new text (or one of our aliases).
+            let others = list.filter { $0.id != id && $0.kind != .image && ($0.text == newText || (item.aliases ?? []).contains($0.text ?? "")) }
+            for o in others {
+                item.pinned = item.pinned || o.pinned
+                item.copyCount += o.copyCount
+                for a in (o.aliases ?? []) + [o.text ?? ""] where !a.isEmpty && a != newText && !(item.aliases ?? []).contains(a) {
+                    item.aliases = (item.aliases ?? []) + [a]
+                }
+            }
+            removed = others
+            list.removeAll { o in others.contains { $0.id == o.id } }
+            if let j = list.firstIndex(where: { $0.id == id }) { list[j] = item }
+            result = item
         }
+        _ = removed
+        return result
     }
 
     func delete(ids: [UUID]) {

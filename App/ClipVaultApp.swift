@@ -53,7 +53,8 @@ final class AppModel: ObservableObject {
             defaults = .standard
         }
         store = ClipStore(directory: dir)
-        capture = ClipboardCapture(store: store, pasteboard: SystemPasteboard(), defaults: defaults)
+        capture = ClipboardCapture(store: store, pasteboard: SystemPasteboard(), defaults: defaults,
+                                   seenURL: ClipboardCapture.sharedSeenURL(for: store))
 
         if let seed = ProcessInfo.processInfo.environment["UITEST_SEED"], !seed.isEmpty {
             let base = Date().addingTimeInterval(-3600)
@@ -111,6 +112,14 @@ final class AppModel: ObservableObject {
         capture.markCurrentAsSeen()
         store.touch(id: item.id)
         showToast(item.kind == .image ? "Đã copy ảnh" : "Đã copy")
+    }
+
+    /// Saves an edit and puts the edited text on the clipboard, without creating a second item.
+    func saveEdit(id: UUID, text: String) {
+        guard let item = store.updateText(id: id, to: text, date: Date()) else { return }
+        ClipboardWriter.copy(item, store: store)
+        capture.markCurrentAsSeen()
+        showToast("Đã lưu và copy")
     }
 
     func addFromPasteButton(_ strings: [String]) {
