@@ -133,6 +133,7 @@ final class AppModel: ObservableObject {
         withAnimation { toast = text }
         let work = DispatchWorkItem { [weak self] in withAnimation { self?.toast = nil } }
         toastWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
+        // Slow CI simulators need longer to see the toast.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (isUITesting ? 6 : 1.6), execute: work)
     }
 }

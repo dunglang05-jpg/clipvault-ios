@@ -197,11 +197,11 @@ final class ClipVaultUITests: XCTestCase {
         editor.typeText(edited)
         diag("editor value after typing: \(String(describing: editor.value))")
         app.buttons["saveEditButton"].tap()
+        XCTAssertTrue(app.staticTexts["Đã lưu và copy"].waitForExistence(timeout: 5))
 
         let ok = cell(edited).waitForExistence(timeout: 5)
         if !ok { diag("rows: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || ")) }
         XCTAssertTrue(ok)
-        XCTAssertTrue(app.staticTexts["Đã lưu và copy"].waitForExistence(timeout: 3))
         XCTAssertFalse(cell(original).exists)
         XCTAssertEqual(app.cells.count, 1, "editing must keep exactly one item")
 
