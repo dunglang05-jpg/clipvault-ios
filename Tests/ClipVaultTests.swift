@@ -197,6 +197,8 @@ final class ClipStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let json = #"[{"id":"7E57D004-2B97-0E7A-B45F-5387367791CD","kind":"text","text":"cũ","createdAt":700000000,"lastCopiedAt":700000000,"pinned":false,"copyCount":1,"source":"app"}]"#
         try Data(json.utf8).write(to: dir.appendingPathComponent("items.json"))
+        // The sample is from 2023, so turn auto-delete off first; this test is only about loading.
+        try Data(#"{"autoDeleteDays":0}"#.utf8).write(to: dir.appendingPathComponent("settings.json"))
         XCTAssertEqual(makeStore().items.map(\.text), ["cũ"])
     }
 
