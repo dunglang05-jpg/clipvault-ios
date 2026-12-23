@@ -180,8 +180,7 @@ final class ClipVaultUITests: XCTestCase {
         let original = "Bản gốc \(Int.random(in: 1000...9999))"
         let edited = "Đã sửa xong"
         UIPasteboard.general.string = original
-        // No 1-second polling here: typing non-ASCII text in the simulator goes through the
-        // clipboard, which would be captured as separate items. Saving on app open is still tested.
+        // No 1-second polling, to keep the test deterministic. Saving on app open is still tested.
         launch(skipCapture: false, liveCapture: false)
         allowPasteIfAsked()
         XCTAssertTrue(cell(original).waitForExistence(timeout: 8))
