@@ -10,8 +10,9 @@ final class ClipVaultUITests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private func launch(seed: [String]? = nil, skipCapture: Bool = true) {
-        app.launchArguments = ["-uiTesting", "-reset"] + (skipCapture ? ["-skipCapture"] : ["-liveCapture"])
+    private func launch(seed: [String]? = nil, skipCapture: Bool = true, liveCapture: Bool? = nil) {
+        let live = liveCapture ?? !skipCapture
+        app.launchArguments = ["-uiTesting", "-reset"] + (skipCapture ? ["-skipCapture"] : []) + (live ? ["-liveCapture"] : [])
         if let seed { app.launchEnvironment["UITEST_SEED"] = seed.joined(separator: "|") }
         app.launch()
     }
@@ -179,7 +180,9 @@ final class ClipVaultUITests: XCTestCase {
         let original = "Bản gốc \(Int.random(in: 1000...9999))"
         let edited = "Đã sửa xong"
         UIPasteboard.general.string = original
-        launch(skipCapture: false)
+        // No 1-second polling here: typing non-ASCII text in the simulator goes through the
+        // clipboard, which would be captured as separate items. Saving on app open is still tested.
+        launch(skipCapture: false, liveCapture: false)
         allowPasteIfAsked()
         XCTAssertTrue(cell(original).waitForExistence(timeout: 8))
 
@@ -203,6 +206,7 @@ final class ClipVaultUITests: XCTestCase {
         if !ok { diag("rows: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || ")) }
         XCTAssertTrue(ok)
         XCTAssertFalse(cell(original).exists)
+        diag("rows after edit: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || "))
         XCTAssertEqual(app.cells.count, 1, "editing must keep exactly one item")
 
         // Leave and come back: the edited text is on the clipboard now; nothing new is added.
@@ -219,6 +223,7 @@ final class ClipVaultUITests: XCTestCase {
         app.activate()
         allowPasteIfAsked()
         sleep(2)
+        diag("rows at end: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || "))
         XCTAssertEqual(app.cells.count, 1, "copying the original again must not bring back a duplicate")
         XCTAssertTrue(cell(edited).exists)
     }
