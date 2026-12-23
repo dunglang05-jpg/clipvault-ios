@@ -190,12 +190,17 @@ final class ClipVaultUITests: XCTestCase {
         editMenu.tap()
         let editor = app.textViews["detailEditor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 3))
-        editor.tap()
+        // Put the cursor at the very end, then delete everything.
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95)).tap()
+        sleep(1)
         editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count + 5))
         editor.typeText(edited)
+        diag("editor value after typing: \(String(describing: editor.value))")
         app.buttons["saveEditButton"].tap()
 
-        XCTAssertTrue(cell(edited).waitForExistence(timeout: 5))
+        let ok = cell(edited).waitForExistence(timeout: 5)
+        if !ok { diag("rows: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || ")) }
+        XCTAssertTrue(ok)
         XCTAssertTrue(app.staticTexts["Đã lưu và copy"].waitForExistence(timeout: 3))
         XCTAssertFalse(cell(original).exists)
         XCTAssertEqual(app.cells.count, 1, "editing must keep exactly one item")
