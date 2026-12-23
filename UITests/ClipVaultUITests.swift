@@ -207,7 +207,7 @@ final class ClipVaultUITests: XCTestCase {
         XCTAssertTrue(ok)
         XCTAssertFalse(cell(original).exists)
         diag("rows after edit: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || "))
-        XCTAssertEqual(app.cells.count, 1, "editing must keep exactly one item")
+        XCTAssertEqual(itemRowCount(), 1, "editing must keep exactly one item")
 
         // Leave and come back: the edited text is on the clipboard now; nothing new is added.
         XCUIDevice.shared.press(.home)
@@ -215,7 +215,7 @@ final class ClipVaultUITests: XCTestCase {
         app.activate()
         allowPasteIfAsked(timeout: 3)
         sleep(2)
-        XCTAssertEqual(app.cells.count, 1, "returning to the app must not add a copy")
+        XCTAssertEqual(itemRowCount(), 1, "returning to the app must not add a copy")
 
         // The old text is copied again somewhere else: still one item.
         XCUIDevice.shared.press(.home)
@@ -224,8 +224,17 @@ final class ClipVaultUITests: XCTestCase {
         allowPasteIfAsked()
         sleep(2)
         diag("rows at end: " + app.cells.allElementsBoundByIndex.map { $0.staticTexts.firstMatch.label }.joined(separator: " || "))
-        XCTAssertEqual(app.cells.count, 1, "copying the original again must not bring back a duplicate")
+        XCTAssertEqual(itemRowCount(), 1, "copying the original again must not bring back a duplicate")
         XCTAssertTrue(cell(edited).exists)
+    }
+
+    /// Number of history items on screen (section headers like "Lịch sử (1)" are also cells; skip them).
+    private func itemRowCount() -> Int {
+        let headers = ["lịch sử", "gần đây", "đã ghim"]
+        return app.cells.allElementsBoundByIndex.filter { c in
+            let label = c.staticTexts.firstMatch.label.lowercased()
+            return !headers.contains { label.hasPrefix($0) }
+        }.count
     }
 
     private func waitForDisappear(_ el: XCUIElement, timeout: TimeInterval = 4) -> Bool {
